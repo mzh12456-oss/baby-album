@@ -63,6 +63,9 @@ main{max-width:720px;margin:0 auto;padding:18px 16px 24px;display:grid;gap:16px}
 .ringtxt small{color:var(--mute);font-size:14px}
 .ringtxt strong{font-family:Jua,sans-serif;font-weight:400;font-size:clamp(30px,9vw,42px);line-height:1.05}
 .ringtxt span{font-size:15px}
+.ringphoto{position:absolute;inset:14.5%;border-radius:50%;overflow:hidden;background:var(--beige);border:0;padding:0;cursor:pointer;box-shadow:0 10px 30px -12px rgba(74,63,53,.45)}
+.ringphoto img{width:100%;height:100%;object-fit:cover;display:block}
+.agebig{display:grid;gap:2px;margin-top:4px}.agebig strong{font-family:Jua,sans-serif;font-weight:400;font-size:clamp(28px,8vw,36px);line-height:1.1}.agebig span{color:var(--mute);font-size:15px}
 .ddays{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
 .dd{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:12px}
 .dd small{display:block;color:var(--mute);font-size:13px}

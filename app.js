@@ -377,6 +377,39 @@ function openEventForm() {
   });
 }
 
+/* ---------- 홈 사진 ---------- */
+function coverRec() { return S.recs.filter(r => r.type === 'cover').sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]; }
+async function setCover(m) {
+  const cur = coverRec();
+  await saveRec(Object.assign({}, cur || {}, { type: 'cover', date: today(), media: [{ id: m.id, thumb: m.thumb, mime: m.mime || '', name: m.name || '' }], by: who() }));
+}
+function openCoverForm() {
+  const pics = S.recs.filter(r => r.type === 'photo' || r.type === 'trip').sort(byDate).flatMap(r => (r.media || []).map((m, i) => ({ m, r, i }))).filter(x => x.m.thumb && !isVideo(x.m)).slice(0, 30);
+  sheet(`<form id="cf" class="form"><h2>홈 사진 정하기</h2>
+    <label>새 사진 올리기<input type="file" id="c_file" accept="image/*"></label>
+    <div class="prog" id="cprog" hidden><span id="cprogT">올리는 중…</span><div class="bar"><i id="cprogB"></i></div></div>
+    <p class="err" id="cerr"></p>
+    ${pics.length ? `<p class="note" style="margin:0">또는 앨범에서 고르기</p><div class="grid3">${pics.map(x => `<button type="button" class="th" data-act="setcover:${esc(x.r.id)}:${x.i}" aria-label="이 사진으로"><img src="${PH}" alt="" data-thumb="${esc(x.m.thumb)}"></button>`).join('')}</div>` : ''}
+    <div class="btns"><button type="button" class="btn" data-act="close">닫기</button><button class="btn pri" id="csave">올려서 정하기</button></div></form>`);
+  $('#cf').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const file = ($('#c_file').files || [])[0];
+    if (!file) { $('#cerr').textContent = '사진을 골라주세요.'; return; }
+    const btn = $('#csave'); btn.disabled = true; $('#cprog').hidden = false;
+    try {
+      const up = await uploadOriginal(file, S.cfg.mediaId, p => { $('#cprogB').style.width = Math.round(p * 100) + '%'; });
+      $('#cprogT').textContent = '미리보기 만드는 중…';
+      const tb = await makeThumb(file);
+      if (!tb) throw new Error('이 사진 형식은 미리보기를 만들 수 없어요. JPG나 PNG로 골라주세요.');
+      const mp = multipart({ name: 'thumb-' + up.id + '.jpg', parents: [S.cfg.thumbId], mimeType: 'image/jpeg' }, tb);
+      const t = await api(UP + '/files?uploadType=multipart&fields=id', { method: 'POST', body: mp.body, headers: mp.headers });
+      await setCover({ id: up.id, thumb: t.id, mime: file.type, name: file.name });
+      closeSheet(); toast('홈 사진으로 정했어요'); render(true);
+    } catch (e) { $('#cerr').textContent = e instanceof AuthErr ? '로그인이 만료됐어요. 다시 눌러주세요.' : '올리지 못했어요: ' + e.message; if (e instanceof AuthErr) login('').catch(() => {}); }
+    btn.disabled = false;
+  });
+}
+
 /* ---------- 조각 ---------- */
 const isVideo = m => /^video\//.test(m.mime || '') || /\.(mov|mp4|m4v|3gp|webm)$/i.test(m.name || '');
 function thumbBtn(m, act) {
@@ -404,8 +437,14 @@ V.home = () => {
   const pics = S.recs.filter(r => r.type === 'photo' || r.type === 'trip').sort(byDate).flatMap(r => (r.media || []).map((m, i) => ({ m, r, i }))).slice(0, 6);
   const diary = S.recs.filter(r => r.type === 'diary').sort(byDate)[0];
   const g = S.recs.filter(r => r.type === 'growth').sort(byDate)[0];
+  const cv = coverRec(), cm = cv && cv.media && cv.media[0];
+  const center = cm && cm.thumb
+    ? `<button class="ringphoto" data-act="cover" aria-label="홈 사진 바꾸기"><img src="${PH}" alt="${esc(C.BABY_NAME || '우리 아기')} 사진" data-thumb="${esc(cm.thumb)}"></button>`
+    : `<div class="ringtxt"><small>${esc(C.BABY_NAME || '우리 아기')}</small><strong>생후 ${a.m}개월</strong><span>${a.d}일 · 태어난 지 ${a.days}일</span></div>`;
   return `<section class="hero">
-      <div class="ringbox">${ring(a.days)}<div class="ringtxt"><small>${esc(C.BABY_NAME || '우리 아기')}</small><strong>생후 ${a.m}개월</strong><span>${a.d}일 · 태어난 지 ${a.days}일</span></div></div>
+      <div class="ringbox">${ring(a.days)}${center}</div>
+      ${cm && cm.thumb ? `<div class="agebig"><strong>생후 ${a.m}개월 ${a.d}일</strong><span>태어난 지 ${a.days}일째</span></div>` : ''}
+      <button class="btn sm" data-act="cover">${cm ? '홈 사진 바꾸기' : '+ 홈 사진 정하기'}</button>
       <div class="ddays">
         <div class="dd"><small>첫돌까지</small><b>${toDol > 0 ? 'D-' + toDol : toDol === 0 ? '오늘!' : 'D+' + (-toDol)}</b><em>${fmt(ymd(DOL))}</em></div>
         <div class="dd"><small>${nx && nx.n !== '첫돌' ? '다음 기념일 · ' + nx.n : '키·몸무게'}</small>${nx && nx.n !== '첫돌' ? `<b>D-${daysBetween(td, nx.d)}</b><em>${fmt(ymd(nx.d))}</em>` : g ? `<b>${esc(g.height || '-')}cm</b><em>${esc(g.weight || '-')}kg · ${fmt(g.date)}</em>` : '<b>-</b><em>성장 기록을 넣어주세요</em>'}</div>
@@ -498,7 +537,7 @@ async function openMedia(r, i) {
   const m = (r.media || [])[i]; if (!m) return;
   const lb = $('#lb'); lb.hidden = false;
   const driveUrl = 'https://drive.google.com/file/d/' + encodeURIComponent(m.id) + '/view';
-  const bar = `<div class="bar2">${isVideo(m) ? `<button class="btn" data-act="play:${esc(m.id)}">여기서 재생</button>` : ''}<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${driveUrl}" target="_blank" rel="noopener">드라이브에서 ${isVideo(m) ? '재생' : '원본 보기'}</a><button class="btn pri" data-act="lbclose">닫기</button></div>`;
+  const bar = `<div class="bar2">${isVideo(m) ? `<button class="btn" data-act="play:${esc(m.id)}">여기서 재생</button>` : (m.thumb && r.type !== 'cover' ? `<button class="btn" data-act="setcover:${esc(r.id)}:${i}">홈 사진으로</button>` : '')}<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${driveUrl}" target="_blank" rel="noopener">드라이브에서 ${isVideo(m) ? '재생' : '원본 보기'}</a><button class="btn pri" data-act="lbclose">닫기</button></div>`;
   lb.innerHTML = `<div class="stage" id="lbStage"><p class="msg">불러오는 중…</p></div>${bar}`;
   try {
     const src = await blobUrl(isVideo(m) ? (m.thumb || m.id) : m.id);
@@ -551,7 +590,7 @@ document.addEventListener('click', async ev => {
   const act = el.dataset.act; if (!act) return;
   const [cmd, a1, a2] = act.split(':');
   const rec = id => S.recs.find(r => r.id === id);
-  if (['add', 'edit', 'addev', 'del', 'evdel', 'reload', 'media'].includes(cmd)) refreshIfNeeded();
+  if (['add', 'edit', 'addev', 'del', 'evdel', 'reload', 'media', 'cover', 'setcover'].includes(cmd)) refreshIfNeeded();
   if (cmd === 'close') closeSheet();
   else if (cmd === 'add') openForm(a1);
   else if (cmd === 'open') { const r = rec(a1); if (r) detail(r); }
@@ -574,6 +613,13 @@ document.addEventListener('click', async ev => {
     } catch (e) { el.disabled = false; toast(e instanceof AuthErr ? '로그인이 만료됐어요. 다시 눌러주세요.' : (e.status === 403 ? '이 기록을 쓴 사람 계정에서 지워주세요.' : '지우지 못했어요: ' + e.message)); if (e instanceof AuthErr) login('').catch(() => {}); }
   }
   else if (cmd === 'addev') openEventForm();
+  else if (cmd === 'cover') openCoverForm();
+  else if (cmd === 'setcover') {
+    const r = rec(a1), m = r && (r.media || [])[Number(a2)]; if (!m) return;
+    el.disabled = true;
+    try { await setCover(m); closeSheet(); $('#lb').hidden = true; $('#lb').innerHTML = ''; toast('홈 사진으로 정했어요'); if ((location.hash || '#home') === '#home') render(true); else location.hash = '#home'; }
+    catch (e) { el.disabled = false; toast(e instanceof AuthErr ? '로그인이 만료됐어요. 다시 눌러주세요.' : '바꾸지 못했어요: ' + e.message); if (e instanceof AuthErr) login('').catch(() => {}); }
+  }
   else if (cmd === 'evq') { $('#e_title').value = a1; $('#e_title').focus(); }
   else if (cmd === 'reload') { setStatus('불러오는 중…'); try { await Promise.all([loadRecs(), loadEvents().catch(e => { S.calErr = e.message; })]); toast('새로 불러왔어요'); render(true); } catch (e) { onErr(e); } setStatus(''); }
   else if (cmd === 'logout') {
