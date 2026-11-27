@@ -16,7 +16,7 @@ const FOLDER = 'application/vnd.google-apps.folder';
 const CFG_NAME = 'baby-site-config.json';
 const PH = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>');
 
-const S = { token: null, exp: 0, email: '', cfg: null, recs: [], events: [], calErr: '', blobs: new Map(), peek: {} };
+const S = { token: null, exp: 0, email: '', cfg: null, recs: [], events: [], mine: [], mineErr: '', calErr: '', blobs: new Map(), peek: {} };
 const ls = {
   get(k, d) { try { const v = localStorage.getItem('bb.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('bb.' + k, JSON.stringify(v)); } catch (e) {} },
@@ -267,6 +267,19 @@ async function loadEvents() {
   const r = await api(CAL + '/calendars/' + encodeURIComponent(S.cfg.calendarId) + '/events?' + qs({ timeMin: min.toISOString(), timeMax: max.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '100' }));
   S.events = r.items || []; S.calErr = '';
 }
+async function loadMine() {
+  const min = pd(today()); const max = new Date(min); max.setDate(max.getDate() + 120);
+  try {
+    const r = await api(CAL + '/calendars/primary/events?' + qs({ timeMin: min.toISOString(), timeMax: max.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '150' }));
+    S.mine = (r.items || []).filter(e => e.status !== 'cancelled'); S.mineErr = '';
+  } catch (e) { if (e instanceof AuthErr) throw e; S.mineErr = e.message; }
+}
+const srcOf = e => (e.extendedProperties && e.extendedProperties.shared && e.extendedProperties.shared.srcId) || '';
+async function shareEvent(src) {
+  const body = { summary: src.summary || '(제목 없음)', description: (src.description ? src.description + '\n\n' : '') + '— ' + who() + ' 캘린더에서 공유', start: src.start, end: src.end, extendedProperties: { shared: { srcId: src.id, by: who() } } };
+  if (src.location) body.location = src.location;
+  await api(CAL + '/calendars/' + encodeURIComponent(S.cfg.calendarId) + '/events', { method: 'POST', json: body });
+}
 async function addEvent(v) {
   let start, end;
   if (v.time) { const s = new Date(v.date + 'T' + v.time + ':00'); const e = new Date(s.getTime() + 3600e3); start = { dateTime: s.toISOString(), timeZone: 'Asia/Seoul' }; end = { dateTime: e.toISOString(), timeZone: 'Asia/Seoul' }; }
@@ -424,7 +437,7 @@ function ring(days) {
 }
 function empty(msg, type, label) { return `<div class="empty"><p style="margin:0 0 12px">${esc(msg)}</p>${type ? `<button class="btn pri" data-act="add:${type}">${esc(label)}</button>` : ''}</div>`; }
 function evRows(list) {
-  return list.map(e => { const d = pd(evDate(e)); return `<div class="ev"><div class="dt">${d.getMonth() + 1}.${d.getDate()}<small>${WK[d.getDay()]}요일</small></div><div class="t">${esc(e.summary || '(제목 없음)')}<small>${esc(evTime(e))}</small></div><button class="btn sm" data-act="evdel:${esc(e.id)}">삭제</button></div>`; }).join('');
+  return list.map(e => { const d = pd(evDate(e)); return `<div class="ev"><div class="dt">${d.getMonth() + 1}.${d.getDate()}<small>${WK[d.getDay()]}요일</small></div><div class="t">${esc(e.summary || '(제목 없음)')}<small>${esc(evTime(e))}${srcOf(e) ? ' · ' + esc((e.extendedProperties.shared.by || '') + ' 캘린더에서 공유') : ''}</small></div><button class="btn sm" data-act="evdel:${esc(e.id)}">${srcOf(e) ? '공유 취소' : '삭제'}</button></div>`; }).join('');
 }
 
 /* ---------- 화면 ---------- */
@@ -486,12 +499,20 @@ V.growth = () => {
     <section class="card"><h2>머리둘레 (cm)</h2><div class="fig"><svg id="gC"></svg></div></section>
     ${recs.length ? `<section class="card"><h2>기록</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>월령</th><th>키</th><th>몸무게</th><th>머리</th></tr></thead><tbody>${recs.map(r => `<tr data-act="open:${esc(r.id)}" style="cursor:pointer"><td>${fmt(r.date)}</td><td>${ageAt(r.date).m}개월</td><td>${esc(r.height || '-')}</td><td>${esc(r.weight || '-')}</td><td>${esc(r.head || '-')}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
 };
+function mineRows() {
+  const shared = new Map(S.events.filter(srcOf).map(e => [srcOf(e), e.id]));
+  return S.mine.map(e => { const d = pd(evDate(e)); const fam = shared.get(e.id);
+    return `<div class="ev"><div class="dt">${d.getMonth() + 1}.${d.getDate()}<small>${WK[d.getDay()]}요일</small></div><div class="t">${esc(e.summary || '(제목 없음)')}<small>${esc(evTime(e))}${fam ? ' · 가족에게 공유됨' : ''}</small></div>${fam ? `<button class="btn sm" data-act="unshare:${esc(fam)}">공유 취소</button>` : `<button class="btn sm pri" data-act="share:${esc(e.id)}">공유</button>`}</div>`; }).join('');
+}
 V.calendar = () => {
   const groups = new Map();
   S.events.forEach(e => { const d = pd(evDate(e)); const k = `${d.getFullYear()}년 ${d.getMonth() + 1}월`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
   return `<div class="head"><h1>가족 일정</h1><button class="btn pri" data-act="addev">+ 일정 추가</button></div>
-    <p class="note" style="margin:0">'${esc(C.CALENDAR_NAME || '우리 가족 일정')}' 구글 캘린더와 연결돼 있어요. 휴대폰의 구글 캘린더 앱에서도 똑같이 보여요.</p>
+    <p class="note" style="margin:0">아래 <b>가족 일정</b>은 아빠·엄마 둘 다 봐요. 개인 캘린더 일정은 맨 아래에서 골라서 공유할 수 있어요.</p>
     ${S.calErr ? `<div class="empty">캘린더를 불러오지 못했어요: ${esc(S.calErr)}</div>` : S.events.length ? [...groups].map(([k, list]) => `<section class="card"><h2>${esc(k)}</h2>${evRows(list)}</section>`).join('') : empty('앞으로 넉 달 동안 잡힌 일정이 없어요.', '', '')}
+    <section class="card mine"><h2>내 구글 캘린더 <small class="by">나만 보여요</small></h2>
+      <p class="note" style="margin:0 0 6px">${esc(who())} 개인 캘린더 일정이에요. <b>공유</b>를 누른 일정만 '${esc(C.CALENDAR_NAME || '우리 가족 일정')}'에 복사돼서 ${who() === '아빠' ? '엄마' : '아빠'}도 볼 수 있어요.</p>
+      ${S.mineErr ? `<p class="note">개인 캘린더를 불러오지 못했어요: ${esc(S.mineErr)}</p>` : S.mine.length ? mineRows() : '<p class="note">앞으로 넉 달 동안 개인 일정이 없어요.</p>'}</section>
     <a class="btn" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener">구글 캘린더 열기</a>`;
 };
 V.trip = () => {
@@ -590,7 +611,7 @@ document.addEventListener('click', async ev => {
   const act = el.dataset.act; if (!act) return;
   const [cmd, a1, a2] = act.split(':');
   const rec = id => S.recs.find(r => r.id === id);
-  if (['add', 'edit', 'addev', 'del', 'evdel', 'reload', 'media', 'cover', 'setcover'].includes(cmd)) refreshIfNeeded();
+  if (['add', 'edit', 'addev', 'del', 'evdel', 'reload', 'media', 'cover', 'setcover', 'share', 'unshare'].includes(cmd)) refreshIfNeeded();
   if (cmd === 'close') closeSheet();
   else if (cmd === 'add') openForm(a1);
   else if (cmd === 'open') { const r = rec(a1); if (r) detail(r); }
@@ -614,6 +635,14 @@ document.addEventListener('click', async ev => {
   }
   else if (cmd === 'addev') openEventForm();
   else if (cmd === 'cover') openCoverForm();
+  else if (cmd === 'share' || cmd === 'unshare') {
+    el.disabled = true; el.textContent = cmd === 'share' ? '공유 중…' : '취소 중…';
+    try {
+      if (cmd === 'share') { const src = S.mine.find(e => e.id === a1); if (src) await shareEvent(src); }
+      else await api(CAL + '/calendars/' + encodeURIComponent(S.cfg.calendarId) + '/events/' + encodeURIComponent(a1), { method: 'DELETE' });
+      await loadEvents(); toast(cmd === 'share' ? '가족 일정에 공유했어요' : '공유를 취소했어요'); render(true);
+    } catch (e) { el.disabled = false; el.textContent = cmd === 'share' ? '공유' : '공유 취소'; toast(e instanceof AuthErr ? '로그인이 만료됐어요. 다시 눌러주세요.' : '하지 못했어요: ' + e.message); if (e instanceof AuthErr) login('').catch(() => {}); }
+  }
   else if (cmd === 'setcover') {
     const r = rec(a1), m = r && (r.media || [])[Number(a2)]; if (!m) return;
     el.disabled = true;
@@ -621,7 +650,7 @@ document.addEventListener('click', async ev => {
     catch (e) { el.disabled = false; toast(e instanceof AuthErr ? '로그인이 만료됐어요. 다시 눌러주세요.' : '바꾸지 못했어요: ' + e.message); if (e instanceof AuthErr) login('').catch(() => {}); }
   }
   else if (cmd === 'evq') { $('#e_title').value = a1; $('#e_title').focus(); }
-  else if (cmd === 'reload') { setStatus('불러오는 중…'); try { await Promise.all([loadRecs(), loadEvents().catch(e => { S.calErr = e.message; })]); toast('새로 불러왔어요'); render(true); } catch (e) { onErr(e); } setStatus(''); }
+  else if (cmd === 'reload') { setStatus('불러오는 중…'); try { await Promise.all([loadRecs(), loadMine(), loadEvents().catch(e => { S.calErr = e.message; })]); toast('새로 불러왔어요'); render(true); } catch (e) { onErr(e); } setStatus(''); }
   else if (cmd === 'logout') {
     try { google.accounts.oauth2.revoke(S.token, () => {}); } catch (e) {}
     ['tok', 'cfg', 'recs'].forEach(k => ls.del(k)); S.token = null; S.recs = []; S.events = []; S.cfg = null;
@@ -653,7 +682,7 @@ async function start() {
   showApp(); render(); setStatus('불러오는 중…');
   try { await setup(); }
   catch (e) { if (e instanceof AuthErr) throw e; showLogin(e.message); return; }
-  await Promise.all([loadRecs(), loadEvents().catch(e => { if (e instanceof AuthErr) throw e; S.calErr = e.message; })]);
+  await Promise.all([loadRecs(), loadMine(), loadEvents().catch(e => { if (e instanceof AuthErr) throw e; S.calErr = e.message; })]);
   setStatus(''); render(true);
 }
 $('#loginBtn').addEventListener('click', async () => {
