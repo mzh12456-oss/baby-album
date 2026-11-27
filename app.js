@@ -53,13 +53,13 @@ function sheet(html) { $('#sheet').innerHTML = html; $('#sheetWrap').hidden = fa
 function closeSheet() { $('#sheetWrap').hidden = true; $('#sheet').innerHTML = ''; }
 function showLogin(msg) {
   $('#app').hidden = true; $('#login').hidden = false;
-  $('#loginTitle').textContent = (C.BABY_NAME || '우리 아기') + ' 성장기록';
+  $('#loginTitle').textContent = (C.TITLE || C.BABY_NAME || '우리 아기') + ' 성장기록';
   $('#loginAge').textContent = ageLabel(today());
   if (msg) $('#loginMsg').textContent = msg;
 }
 function showApp() {
   $('#login').hidden = true; $('#app').hidden = false;
-  $('#topName').textContent = C.BABY_NAME || '우리 아기';
+  $('#topName').textContent = C.TITLE || C.BABY_NAME || '우리 아기';
   $('#topAge').textContent = ageLabel(today());
 }
 
@@ -556,16 +556,38 @@ function detail(r) {
   sheet(`<h2>${esc(r.title || sc.name + ' · ' + fmt(r.date))}</h2>${body}
     <div class="btns"><button class="btn danger" data-act="del:${esc(r.id)}">삭제</button><button class="btn" data-act="edit:${esc(r.id)}">고치기</button><button class="btn pri" data-act="close">닫기</button></div>`);
 }
-async function openMedia(r, i) {
-  const m = (r.media || [])[i]; if (!m) return;
-  const lb = $('#lb'); lb.hidden = false;
+const LB = { list: [], i: 0, seq: 0 };
+function mediaList(r) {
+  const recs = r.type === 'photo' ? S.recs.filter(x => x.type === 'photo').sort(byDate) : [r];
+  return recs.flatMap(x => (x.media || []).map((m, j) => ({ r: x, m, j })));
+}
+function openMedia(r, i) {
+  const list = mediaList(r); if (!list.length) return;
+  LB.list = list; LB.i = Math.max(0, list.findIndex(x => x.r.id === r.id && x.j === i));
+  $('#lb').hidden = false; showLB();
+}
+function stepLB(d) { const n = LB.i + d; if (n < 0 || n >= LB.list.length) return; LB.i = n; showLB(); }
+async function showLB() {
+  const lb = $('#lb'); const it = LB.list[LB.i]; if (!it) return;
+  const { r, m, j } = it, seq = ++LB.seq, total = LB.list.length;
   const driveUrl = 'https://drive.google.com/file/d/' + encodeURIComponent(m.id) + '/view';
-  const bar = `<div class="bar2">${isVideo(m) ? `<button class="btn" data-act="play:${esc(m.id)}">여기서 재생</button>` : (m.thumb && r.type !== 'cover' ? `<button class="btn" data-act="setcover:${esc(r.id)}:${i}">홈 사진으로</button>` : '')}<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${driveUrl}" target="_blank" rel="noopener">드라이브에서 ${isVideo(m) ? '재생' : '원본 보기'}</a><button class="btn pri" data-act="lbclose">닫기</button></div>`;
-  lb.innerHTML = `<div class="stage" id="lbStage"><p class="msg">불러오는 중…</p></div>${bar}`;
+  const bar = `<div class="bar2">${isVideo(m) ? `<button class="btn" data-act="play:${esc(m.id)}">여기서 재생</button>` : (m.thumb && r.type !== 'cover' ? `<button class="btn" data-act="setcover:${esc(r.id)}:${j}">홈 사진으로</button>` : '')}<a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${driveUrl}" target="_blank" rel="noopener">드라이브에서 ${isVideo(m) ? '재생' : '원본 보기'}</a><button class="btn pri" data-act="lbclose">닫기</button></div>`;
+  lb.innerHTML = `<div class="lbtop"><span>${LB.i + 1} / ${total}</span><b>${esc(r.title || '')}</b><small>${fmt(r.date)}${r.date ? ' · ' + esc(ageLabel(r.date)) : ''}</small></div>
+    <div class="stage" id="lbStage"><p class="msg">불러오는 중…</p></div>
+    ${LB.i > 0 ? '<button class="lbnav prev" data-act="lbprev" aria-label="이전 사진">‹</button>' : ''}${LB.i < total - 1 ? '<button class="lbnav next" data-act="lbnext" aria-label="다음 사진">›</button>' : ''}${bar}`;
+  const put = html => { if (seq === LB.seq && !lb.hidden) $('#lbStage').innerHTML = html; };
   try {
-    const src = await blobUrl(isVideo(m) ? (m.thumb || m.id) : m.id);
-    if (!lb.hidden) $('#lbStage').innerHTML = isVideo(m) && !m.thumb ? '<p class="msg">미리보기가 없는 동영상이에요.</p>' : `<img src="${src}" alt="${esc(r.title || '')}">`;
-  } catch (e) { if (!lb.hidden) $('#lbStage').innerHTML = '<p class="msg">사진을 불러오지 못했어요. 드라이브에서 열어보세요.</p>'; }
+    if (m.thumb) { const t = await blobUrl(m.thumb); put(`<img src="${t}" alt="${esc(r.title || '')}">`); }
+    if (isVideo(m)) { if (!m.thumb) put('<p class="msg">미리보기가 없는 동영상이에요. 아래 버튼으로 재생하세요.</p>'); }
+    else { const src = await blobUrl(m.id); put(`<img src="${src}" alt="${esc(r.title || '')}">`); }
+  } catch (e) { put('<p class="msg">사진을 불러오지 못했어요. 드라이브에서 열어보세요.</p>'); }
+  [LB.i - 1, LB.i + 1].forEach(k => { const n = LB.list[k]; if (n && n.m.thumb) blobUrl(n.m.thumb).catch(() => {}); });
+}
+{
+  let sx = 0, sy = 0;
+  const lbEl = document.getElementById('lb');
+  lbEl.addEventListener('touchstart', e => { const t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+  lbEl.addEventListener('touchend', e => { const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && !lbEl.querySelector('video')) stepLB(dx < 0 ? 1 : -1); }, { passive: true });
 }
 
 /* ---------- 그래프 ---------- */
@@ -656,7 +678,9 @@ document.addEventListener('click', async ev => {
   else if (cmd === 'edit') { const r = rec(a1); if (r) openForm(r.type, r); }
   else if (cmd === 'peek') { S.peek[a1] = 1; const r = rec(a1); if (r) detail(r); }
   else if (cmd === 'media') { const r = rec(a1); if (r) openMedia(r, Number(a2)); }
-  else if (cmd === 'lbclose') { $('#lb').hidden = true; $('#lb').innerHTML = ''; }
+  else if (cmd === 'lbclose') { $('#lb').hidden = true; $('#lb').innerHTML = ''; LB.seq++; }
+  else if (cmd === 'lbprev') stepLB(-1);
+  else if (cmd === 'lbnext') stepLB(1);
   else if (cmd === 'play') {
     el.disabled = true; el.textContent = '받는 중…';
     try { const u = await blobUrl(a1); $('#lbStage').innerHTML = `<video src="${u}" controls autoplay playsinline></video>`; el.remove(); }
@@ -695,7 +719,11 @@ document.addEventListener('click', async ev => {
     showLogin('로그아웃했어요.');
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); $('#lb').hidden = true; } });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeSheet(); $('#lb').hidden = true; }
+  else if (!$('#lb').hidden && e.key === 'ArrowLeft') stepLB(-1);
+  else if (!$('#lb').hidden && e.key === 'ArrowRight') stepLB(1);
+});
 
 /* ---------- 시작 ---------- */
 function onErr(e) {

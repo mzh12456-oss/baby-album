@@ -8,6 +8,7 @@ window.APP_CONFIG = {
   OWNER_HASH: 'cf3a41f9a7afcd7a82d170987e50ea35b392709e6108ac34fadbe49df1fb317f',   // 아빠: 드라이브 폴더와 가족 캘린더의 주인
   PARTNER_HASH: 'cecc37ca20f0e6d50b13422162fbfc3ff5590a55ab6559259f808ef9786580f8', // 엄마: 폴더와 캘린더를 공유받아요
 
+  TITLE: '찬빈이네',
   BABY_NAME: '우리 아기',
   BIRTHDAY: '2026-06-04',
 
