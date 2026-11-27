@@ -494,10 +494,10 @@ V.diary = () => {
 V.growth = () => {
   const recs = S.recs.filter(r => r.type === 'growth').sort(byDate);
   return `<div class="head"><h1>성장 그래프</h1><button class="btn pri" data-act="add:growth">+ 키·몸무게</button></div>
-    <p class="note" style="margin:0">회색 띠는 같은 개월 수 남자아이 100명 중 3번째~97번째 범위, 점선은 평균(중앙값)이에요. 세로선은 오늘이에요.</p>
+    <p class="note" style="margin:0">베이지색 띠는 같은 개월 수 남자아이 100명 중 3번째~97번째 범위, 점선은 평균(중앙값)이에요. 세로선은 오늘이에요.</p>
     <section class="card"><h2>키 (cm)</h2>${compareText('height', 'cm')}<div class="fig"><svg id="gH"></svg></div>${LEGEND}</section>
     <section class="card"><h2>몸무게 (kg)</h2>${compareText('weight', 'kg')}<div class="fig"><svg id="gW"></svg></div>${LEGEND}</section>
-    <section class="card"><h2>머리둘레 (cm)</h2><div class="fig"><svg id="gC"></svg></div><p class="note" style="margin:6px 0 0">머리둘레는 우리 아기 기록만 보여줘요.</p></section>
+    <section class="card"><h2>머리둘레 (cm)</h2><div class="fig"><svg id="gC"></svg></div><p class="note" style="margin:6px 0 0">머리둘레는 찬빈이 기록만 보여줘요.</p></section>
     <p class="note">기준: WHO 아동 성장 표준(남아, 0~24개월). 참고용이에요. 정확한 판단은 영유아검진에서 받으세요.</p>
     ${recs.length ? `<section class="card"><h2>기록</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>월령</th><th>키</th><th>몸무게</th><th>머리</th></tr></thead><tbody>${recs.map(r => `<tr data-act="open:${esc(r.id)}" style="cursor:pointer"><td>${fmt(r.date)}</td><td>${ageAt(r.date).m}개월</td><td>${esc(r.height || '-')}</td><td>${esc(r.weight || '-')}</td><td>${esc(r.head || '-')}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
 };
@@ -644,10 +644,10 @@ function chart(svg, key, dec) {
     g += pts.map(p => `<circle class="pt" cx="${X(p.x)}" cy="${Y(p.y)}" r="4.5"/>`).join('');
     const last = pts[pts.length - 1], lx = X(last.x), right = lx > W - 60;
     g += `<text class="lv" x="${right ? lx - 8 : lx + 8}" y="${Y(last.y) - 10}" text-anchor="${right ? 'end' : 'start'}">${esc(last.y)}</text>`;
-  } else g += `<text x="${(pl + W) / 2}" y="${pt + 18}" text-anchor="middle" class="emptyt">우리 아기 기록을 넣으면 함께 그려져요</text>`;
+  } else g += `<text x="${(pl + W) / 2}" y="${pt + 18}" text-anchor="middle" class="emptyt">찬빈이 기록을 넣으면 함께 그려져요</text>`;
   svg.innerHTML = g;
 }
-const LEGEND = '<div class="legend"><span><i class="lg-me"></i>우리 아기</span><span><i class="lg-med"></i>또래 평균</span><span><i class="lg-band"></i>또래 범위(3~97%)</span></div>';
+const LEGEND = '<div class="legend"><span><i class="lg-me"></i>찬빈</span><span><i class="lg-med"></i>또래 평균</span><span><i class="lg-band"></i>또래 범위(3~97%)</span></div>';
 function drawCharts() { chart($('#gH'), 'height', 1); chart($('#gW'), 'weight', 1); chart($('#gC'), 'head', 1); chart($('#gHome'), 'height', 0); }
 let rsT; window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(drawCharts, 150); });
 

@@ -9,7 +9,7 @@ window.APP_CONFIG = {
   PARTNER_HASH: 'cecc37ca20f0e6d50b13422162fbfc3ff5590a55ab6559259f808ef9786580f8', // 엄마: 폴더와 캘린더를 공유받아요
 
   TITLE: '찬빈이네',
-  BABY_NAME: '우리 아기',
+  BABY_NAME: '찬빈',
   BIRTHDAY: '2026-06-04',
 
   FOLDER_NAME: '우리아기 성장기록',
