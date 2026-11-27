@@ -464,7 +464,7 @@ V.home = () => {
       </div></section>
     <section class="card"><div class="head"><h2>다가오는 일정</h2><a href="#calendar">전체</a></div>${S.calErr ? `<p class="note">캘린더를 불러오지 못했어요.</p>` : S.events.length ? evRows(S.events.slice(0, 3)) : '<p class="note">앞으로 넉 달 동안 잡힌 일정이 없어요.</p>'}</section>
     <section class="card"><div class="head"><h2>최근 사진</h2><a href="#album">앨범</a></div>${pics.length ? `<div class="grid3">${pics.map(x => thumbBtn(x.m, `media:${x.r.id}:${x.i}`)).join('')}</div>` : '<p class="note">아직 사진이 없어요.</p>'}<div class="btns" style="margin-top:12px"><button class="btn pri" data-act="add:photo">+ 사진 올리기</button></div></section>
-    <section class="card"><div class="head"><h2>최근 육아일지</h2><a href="#diary">전체</a></div>${diary ? diaryRow(diary) : '<p class="note">오늘 일지를 써보세요.</p>'}<div class="btns" style="margin-top:12px"><button class="btn" data-act="add:diary">+ 일지 쓰기</button></div></section>`;
+    <section class="card"><div class="head"><h2>성장 그래프 · 키</h2><a href="#growth">전체</a></div>${compareText('height', 'cm') || '<p class="note" style="margin:0 0 6px">키·몸무게를 넣으면 또래 평균과 비교해 드려요.</p>'}<div class="fig" style="height:180px"><svg id="gHome"></svg></div>${LEGEND}<div class="btns" style="margin-top:12px"><button class="btn" data-act="add:growth">+ 키·몸무게</button></div></section>`;
 };
 V.album = () => {
   const recs = S.recs.filter(r => r.type === 'photo').sort(byDate);
@@ -494,9 +494,11 @@ V.diary = () => {
 V.growth = () => {
   const recs = S.recs.filter(r => r.type === 'growth').sort(byDate);
   return `<div class="head"><h1>성장 그래프</h1><button class="btn pri" data-act="add:growth">+ 키·몸무게</button></div>
-    <section class="card"><h2>키 (cm)</h2><div class="fig"><svg id="gH"></svg></div></section>
-    <section class="card"><h2>몸무게 (kg)</h2><div class="fig"><svg id="gW"></svg></div></section>
-    <section class="card"><h2>머리둘레 (cm)</h2><div class="fig"><svg id="gC"></svg></div></section>
+    <p class="note" style="margin:0">회색 띠는 같은 개월 수 남자아이 100명 중 3번째~97번째 범위, 점선은 평균(중앙값)이에요. 세로선은 오늘이에요.</p>
+    <section class="card"><h2>키 (cm)</h2>${compareText('height', 'cm')}<div class="fig"><svg id="gH"></svg></div>${LEGEND}</section>
+    <section class="card"><h2>몸무게 (kg)</h2>${compareText('weight', 'kg')}<div class="fig"><svg id="gW"></svg></div>${LEGEND}</section>
+    <section class="card"><h2>머리둘레 (cm)</h2><div class="fig"><svg id="gC"></svg></div><p class="note" style="margin:6px 0 0">머리둘레는 우리 아기 기록만 보여줘요.</p></section>
+    <p class="note">기준: WHO 아동 성장 표준(남아, 0~24개월). 참고용이에요. 정확한 판단은 영유아검진에서 받으세요.</p>
     ${recs.length ? `<section class="card"><h2>기록</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>월령</th><th>키</th><th>몸무게</th><th>머리</th></tr></thead><tbody>${recs.map(r => `<tr data-act="open:${esc(r.id)}" style="cursor:pointer"><td>${fmt(r.date)}</td><td>${ageAt(r.date).m}개월</td><td>${esc(r.height || '-')}</td><td>${esc(r.weight || '-')}</td><td>${esc(r.head || '-')}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
 };
 function mineRows() {
@@ -528,7 +530,7 @@ V.letter = () => {
 };
 V.more = () => `<h1>더보기</h1>
   <div class="menu">
-    <a href="#growth">성장 그래프 <small>키·몸무게·머리둘레</small></a>
+    <a href="#diary">육아일지 <small>${S.recs.filter(r => r.type === 'diary').length}개</small></a>
     <a href="#trip">가족여행 <small>${S.recs.filter(r => r.type === 'trip').length}개</small></a>
     <a href="#letter">편지함 <small>${S.recs.filter(r => r.type === 'letter').length}통</small></a>
     ${S.cfg ? `<a href="https://drive.google.com/drive/folders/${esc(S.cfg.rootId)}" target="_blank" rel="noopener">드라이브 폴더 열기 <small>사진·동영상 원본</small></a>` : ''}
@@ -567,28 +569,64 @@ async function openMedia(r, i) {
 }
 
 /* ---------- 그래프 ---------- */
+// WHO 성장 기준 (남아, 0~24개월) — 3rd / 50th(중앙값) / 97th 백분위
+const WHO = {
+  height: { p3: [46.3,51.1,54.7,57.6,60.0,61.9,63.6,65.1,66.5,67.7,69.0,70.2,71.3,72.4,73.4,74.4,75.4,76.3,77.2,78.1,78.9,79.7,80.5,81.3,82.1],
+            p50: [49.9,54.7,58.4,61.4,63.9,65.9,67.6,69.2,70.6,72.0,73.3,74.5,75.7,76.9,78.0,79.1,80.2,81.2,82.3,83.2,84.2,85.1,86.0,86.9,87.8],
+            p97: [53.4,58.4,62.2,65.3,67.8,69.9,71.6,73.2,74.7,76.2,77.6,78.9,80.2,81.5,82.7,83.9,85.1,86.2,87.3,88.4,89.5,90.5,91.6,92.6,93.6] },
+  weight: { p3: [2.5,3.4,4.4,5.1,5.6,6.1,6.4,6.7,7.0,7.2,7.5,7.7,7.8,8.0,8.2,8.4,8.5,8.7,8.9,9.0,9.2,9.3,9.5,9.7,9.8],
+            p50: [3.3,4.5,5.6,6.4,7.0,7.5,7.9,8.3,8.6,8.9,9.2,9.4,9.6,9.9,10.1,10.3,10.5,10.7,10.9,11.1,11.3,11.5,11.8,12.0,12.2],
+            p97: [4.3,5.7,7.0,7.9,8.6,9.2,9.7,10.2,10.5,10.9,11.2,11.5,11.8,12.1,12.4,12.7,12.9,13.2,13.5,13.7,14.0,14.3,14.5,14.8,15.1] }
+};
+const MD = 30.4375;
+function refAt(key, months, p) { const a = WHO[key][p]; if (months <= 0) return a[0]; if (months >= 24) return a[24]; const i = Math.floor(months), f = months - i; return a[i] + (a[i + 1] - a[i]) * f; }
+function growthPts(key) {
+  return S.recs.filter(r => r.type === 'growth' && Number(r[key]) > 0 && pd(r.date) && pd(r.date) >= BIRTH)
+    .map(r => ({ x: daysBetween(BIRTH, pd(r.date)) / MD, y: Number(r[key]) })).sort((a, b) => a.x - b.x);
+}
+function compareText(key, unit) {
+  const pts = growthPts(key); if (!pts.length || !WHO[key]) return '';
+  const p = pts[pts.length - 1]; if (p.x > 24) return '';
+  const med = refAt(key, p.x, 'p50'), lo = refAt(key, p.x, 'p3'), hi = refAt(key, p.x, 'p97');
+  const d = p.y - med, dec = key === 'weight' ? 1 : 1;
+  const diff = Math.abs(d) < (key === 'weight' ? 0.05 : 0.05) ? '또래 평균과 같아요' : `또래 평균 ${med.toFixed(dec)}${unit}보다 ${Math.abs(d).toFixed(dec)}${unit} ${d > 0 ? (key === 'weight' ? '더 나가요' : '커요') : (key === 'weight' ? '덜 나가요' : '작아요')}`;
+  const band = p.y < lo ? '또래 범위(3~97%)보다 아래쪽이에요. 다음 검진 때 선생님께 여쭤보세요.' : p.y > hi ? '또래 범위(3~97%)보다 위쪽이에요. 다음 검진 때 선생님께 여쭤보세요.' : '또래 범위(3~97%) 안에 있어요.';
+  return `<p class="cmp"><b>${esc(p.y)}${unit}</b> (생후 ${Math.floor(p.x)}개월) · ${diff}<br><span>${band}</span></p>`;
+}
 function chart(svg, key, dec) {
   if (!svg) return;
   const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
-  const pts = S.recs.filter(r => r.type === 'growth' && Number(r[key]) > 0 && pd(r.date) && pd(r.date) >= BIRTH)
-    .map(r => ({ x: daysBetween(BIRTH, pd(r.date)), y: Number(r[key]) })).sort((a, b) => a.x - b.x);
-  if (!pts.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="emptyt">기록을 넣으면 그래프가 그려져요</text>`; return; }
-  const pl = 40, pr = 18, pt = 20, pb = 28;
-  const x1 = Math.max(pts[pts.length - 1].x, 183);
-  let y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
-  const pad = (y1 - y0) * 0.2 || (key === 'weight' ? 1 : 3); y0 -= pad; y1 += pad;
+  const pts = growthPts(key), ref = WHO[key];
+  if (!pts.length && !ref) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="emptyt">기록을 넣으면 그래프가 그려져요</text>`; return; }
+  const pl = 40, pr = 14, pt = 14, pb = 28;
+  const nowM = Math.max(0, daysBetween(BIRTH, pd(today())) / MD);
+  let x1 = Math.max(12, Math.ceil(Math.max(nowM, pts.length ? pts[pts.length - 1].x : 0) + 2));
+  if (ref) x1 = Math.min(24, x1);
+  let ys = pts.map(p => p.y);
+  if (ref) { for (let m = 0; m <= x1; m++) ys.push(ref.p3[m], ref.p97[m]); }
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad;
   const X = x => pl + x / x1 * (W - pl - pr), Y = y => pt + (1 - (y - y0) / (y1 - y0)) * (H - pt - pb);
   let g = '';
-  for (let i = 0; i <= 3; i++) { const v = y0 + (y1 - y0) * i / 3, yy = Y(v); g += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text class="tk" x="${pl - 6}" y="${yy + 4}" text-anchor="end">${v.toFixed(dec)}</text>`; }
-  const months = Math.floor(x1 / 30.44), step = W < 400 ? 3 : 2;
-  for (let m = 0; m <= months; m += step) g += `<text class="tk" x="${X(m * 30.44)}" y="${H - 8}" text-anchor="middle">${m}개월</text>`;
-  g += `<path class="ln" d="${pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join('')}"/>`;
-  g += pts.map(p => `<circle class="pt" cx="${X(p.x)}" cy="${Y(p.y)}" r="4.5"/>`).join('');
-  const last = pts[pts.length - 1], lx = X(last.x), right = lx > W - 70;
-  g += `<text class="lv" x="${right ? lx - 8 : lx + 8}" y="${Y(last.y) - 10}" text-anchor="${right ? 'end' : 'start'}">${esc(last.y)}</text>`;
+  for (let i = 0; i <= 4; i++) { const v = y0 + (y1 - y0) * i / 4, yy = Y(v); g += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text class="tk" x="${pl - 6}" y="${yy + 4}" text-anchor="end">${v.toFixed(dec)}</text>`; }
+  const step = W < 400 ? (x1 > 12 ? 6 : 3) : (x1 > 12 ? 3 : 2);
+  for (let m = 0; m <= x1; m += step) g += `<text class="tk" x="${X(m)}" y="${H - 8}" text-anchor="middle">${m}개월</text>`;
+  if (ref) {
+    const ms = []; for (let m = 0; m <= x1; m++) ms.push(m);
+    g += `<path class="band" d="${ms.map((m, i) => (i ? 'L' : 'M') + X(m).toFixed(1) + ' ' + Y(ref.p97[m]).toFixed(1)).join('')}${ms.slice().reverse().map(m => 'L' + X(m).toFixed(1) + ' ' + Y(ref.p3[m]).toFixed(1)).join('')}Z"/>`;
+    g += `<path class="med" d="${ms.map((m, i) => (i ? 'L' : 'M') + X(m).toFixed(1) + ' ' + Y(ref.p50[m]).toFixed(1)).join('')}"/>`;
+    g += `<line class="now" x1="${X(nowM)}" x2="${X(nowM)}" y1="${pt}" y2="${H - pb}"/>`;
+  }
+  if (pts.length) {
+    g += `<path class="ln" d="${pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join('')}"/>`;
+    g += pts.map(p => `<circle class="pt" cx="${X(p.x)}" cy="${Y(p.y)}" r="4.5"/>`).join('');
+    const last = pts[pts.length - 1], lx = X(last.x), right = lx > W - 60;
+    g += `<text class="lv" x="${right ? lx - 8 : lx + 8}" y="${Y(last.y) - 10}" text-anchor="${right ? 'end' : 'start'}">${esc(last.y)}</text>`;
+  } else g += `<text x="${(pl + W) / 2}" y="${pt + 18}" text-anchor="middle" class="emptyt">우리 아기 기록을 넣으면 함께 그려져요</text>`;
   svg.innerHTML = g;
 }
-function drawCharts() { chart($('#gH'), 'height', 0); chart($('#gW'), 'weight', 1); chart($('#gC'), 'head', 0); }
+const LEGEND = '<div class="legend"><span><i class="lg-me"></i>우리 아기</span><span><i class="lg-med"></i>또래 평균</span><span><i class="lg-band"></i>또래 범위(3~97%)</span></div>';
+function drawCharts() { chart($('#gH'), 'height', 1); chart($('#gW'), 'weight', 1); chart($('#gC'), 'head', 1); chart($('#gHome'), 'height', 0); }
 let rsT; window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(drawCharts, 150); });
 
 /* ---------- 라우터 ---------- */
@@ -597,7 +635,7 @@ function render(keepScroll) {
   const fn = V[v] || V.home;
   $('#view').innerHTML = fn();
   hydrate($('#view'));
-  document.querySelectorAll('.nav a').forEach(a => { const h = a.getAttribute('href').slice(1); a.classList.toggle('on', h === v || (h === 'more' && ['growth', 'trip', 'letter', 'more'].includes(v))); });
+  document.querySelectorAll('.nav a').forEach(a => { const h = a.getAttribute('href').slice(1); a.classList.toggle('on', h === v || (h === 'more' && ['diary', 'trip', 'letter', 'more'].includes(v))); });
   requestAnimationFrame(drawCharts);
   if (!keepScroll) window.scrollTo(0, 0);
 }
